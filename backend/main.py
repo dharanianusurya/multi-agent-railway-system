@@ -18,6 +18,7 @@ from .assistant import Intent, build_assistant
 from .benchmark import run_benchmark
 from .booking import BookingEngine, BookingError, HOLD_SECONDS
 from .catalog import STATIONS, today
+from .smart_booking import SmartPlan, preview_plan, run_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -142,6 +143,20 @@ def create_app(path=None):
             raise HTTPException(422, str(exc)) from exc
         return request.app.state.engine.reserve(owner(request), idempotency_key,
                                                 **(selection.model_dump() | {"day": day}))
+
+    @app.post("/api/smart-booking/preview")
+    def smart_preview(request: Request, plan: SmartPlan):
+        owner(request)
+        try:
+            validate_day(str(plan.day))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return preview_plan(request.app.state.engine, plan)
+
+    @app.post("/api/smart-booking")
+    def smart_book(request: Request, plan: SmartPlan,
+                   idempotency_key: Annotated[str, Header(min_length=8, max_length=128)]):
+        return run_plan(request.app.state.engine, owner(request), idempotency_key, plan, validate_day)
 
     @app.post("/api/tickets/{pnr}/confirm")
     def confirm(request: Request, pnr: str):

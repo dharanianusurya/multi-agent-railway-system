@@ -5,6 +5,7 @@ import {
   Check, ChevronDown, Clock3, FlaskConical, MapPin, Send, ShieldCheck, Sparkles,
   Ticket, TrainFront, UsersRound, X,
 } from 'lucide-react'
+import { SmartPage } from './smart'
 import './style.css'
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
@@ -28,7 +29,10 @@ async function api(path, { method = 'GET', body, key, signal } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   })
   const result = await response.json()
-  if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Check the selection and try again.')
+  if (!response.ok) {
+    const detail = typeof result.detail === 'string' ? result.detail : result.detail?.[0]?.msg
+    throw new Error(detail?.replace(/^Value error, /, '') || 'Check the selection and try again.')
+  }
   return result
 }
 
@@ -42,6 +46,7 @@ function Header({ page, navigate, openAssistant, ticketCount }) {
     <nav aria-label="Main navigation">
       <button className={page === 'search' ? 'navigation active' : 'navigation'} onClick={() => navigate('search')} aria-current={page === 'search' ? 'page' : undefined}>Find trains</button>
       <button className={page === 'tickets' ? 'navigation active' : 'navigation'} onClick={() => navigate('tickets')} aria-current={page === 'tickets' ? 'page' : undefined}><Ticket size={16} /> My tickets {ticketCount > 0 && <span className="nav-count">{ticketCount}</span>}</button>
+      <button className={page === 'smart' ? 'navigation active' : 'navigation'} onClick={() => navigate('smart')} aria-current={page === 'smart' ? 'page' : undefined}><Sparkles size={16} /> Smart Tatkal</button>
       <button className={page === 'lab' ? 'navigation active' : 'navigation'} onClick={() => navigate('lab')} aria-current={page === 'lab' ? 'page' : undefined}><FlaskConical size={16} /> Tatkal Lab</button>
     </nav>
     <button className="assistant-toggle" onClick={openAssistant}><Sparkles size={16} /> <span>Ask assistant</span></button>
@@ -206,10 +211,10 @@ function LabPage({ data, busy, run }) {
   </main>
 }
 
-const starter = 'Tell me your route, date, and preferred berth. I can compare options and help you find an existing ticket.'
-const samples = ['Three lower berths from Vizag to Hyderabad tomorrow', 'Show my tickets']
+const starter = 'Tell me your route, date, and preferred berth. I can compare trains, draft a Tatkal booking plan, or find a ticket.'
+const samples = ['Book two lower berths from Vizag to Hyderabad tomorrow; Sleeper or 3AC up to ₹2,500', 'Show my tickets']
 
-function Assistant({ close, messages, pending, send, selectTicket, applySearch }) {
+function Assistant({ close, messages, pending, send, selectTicket, applySearch, openPlan }) {
   const [text, setText] = useState('')
   const end = useRef(null)
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [messages, pending])
@@ -223,6 +228,7 @@ function Assistant({ close, messages, pending, send, selectTicket, applySearch }
         {entry.masked && <span className="chat-meta"><ShieldCheck size={14} /> Contact details were masked before planning.</span>}
         {entry.routing === 'gemini' && <span className="chat-meta">Gemini · {entry.model_usage.elapsed_ms} ms
           {entry.model_usage.input_tokens != null && ` · ${entry.model_usage.input_tokens} input tokens`}</span>}
+        {entry.plan && <button className="secondary" onClick={() => openPlan(entry.plan)}>Open Tatkal plan <ArrowRight size={15} /></button>}
         {entry.options?.length > 0 && <button className="secondary" onClick={() => applySearch(entry)}>View matching trains <ArrowRight size={15} /></button>}
         {entry.tickets?.map(ticket => <button className="chat-ticket" key={ticket.pnr} onClick={() => selectTicket(entry.action, ticket)}>
           <strong>{ticket.train_name}</strong><span>{ticket.pnr} · {ticketStatus(ticket)}</span></button>)}
@@ -271,6 +277,8 @@ function Dialog({ modal, close, error, busy, onConfirm }) {
 
 function App() {
   const [page, setPage] = useState('search')
+  const [smartDraft, setSmartDraft] = useState(null)
+  const [smartRevision, setSmartRevision] = useState(0)
   const [session, setSession] = useState(null)
   const [query, setQuery] = useState(initialQuery)
   const [tickets, setTickets] = useState([])
@@ -449,9 +457,22 @@ function App() {
         setResult(null)
       }} select={selection => { setModalError(''); setModal({ kind: 'reserve', selection }) }} />}
     {page === 'tickets' && <TicketsPage tickets={tickets} now={now} action={action} navigate={navigate} />}
+    {page === 'smart' && session && <SmartPage key={smartRevision} session={session} initial={smartDraft}
+      now={now} request={api} money={money} dateLabel={dateLabel} booked={ticket => {
+        setTickets(previous => [ticket, ...previous.filter(existing => existing.pnr !== ticket.pnr)])
+        navigate('tickets')
+        setNotice(`${ticket.pnr} · ${ticketStatus(ticket)}`)
+        refreshTickets().catch(() => {})
+      }} />}
     {page === 'lab' && <LabPage data={benchmark} busy={labBusy} run={runLab} />}
     <footer className="wrap footer"><Logo /><span>Simulated trains, inventory, and payments</span><a href="/docs" target="_blank" rel="noreferrer">API docs <ArrowUpRight size={14} /></a></footer>
     {chat && <Assistant close={() => setChat(false)} messages={messages} pending={chatPending} send={send}
+      openPlan={plan => {
+        setSmartDraft(plan)
+        setSmartRevision(value => value + 1)
+        setChat(false)
+        navigate('smart')
+      }}
       selectTicket={(kind, ticket) => { setChat(false); action(kind, ticket) }}
       applySearch={entry => {
         const { origin, destination, day, passengers, preference } = entry.context

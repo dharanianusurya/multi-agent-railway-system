@@ -24,13 +24,16 @@ NUMBERS = {word: number for number, word in enumerate("one two three four five s
 
 
 class Intent(BaseModel):
-    action: Literal["search", "tickets", "cancel", "rebook", "help"] = "search"
+    action: Literal["search", "smart_booking", "tickets", "cancel", "rebook", "help"] = "search"
     origin: str | None = None
     destination: str | None = None
     day: str | None = None
     passengers: int | None = None
     preference: Literal["Lower", "Middle", "Upper", "Side lower", "Window", "Aisle"] | None = None
     pnr: str | None = None
+    smart: bool = False
+    classes: list[Literal["SL", "3AC", "CC"]] | None = None
+    max_total: int | None = None
 
 
 class State(TypedDict, total=False):
@@ -89,24 +92,43 @@ def parse(text, context):
         return intent | {"action": action}, None
     if re.fullmatch(r"(hi|hey|hello|help)[!?. ]*", lower):
         return {"action": "help"}, None
-    route = re.search(r"(?:\bfrom\s+|^)([a-z][a-z ]{1,35}?)\s+(?:to|→)\s+([a-z][a-z ]{1,35}?)(?=\s+(?:tomorrow|tmrw|today|on|for|with|and)\b|[,.!?0-9]|$)", lower)
+    new_search = re.match(r"\s*(find|search|look for)\b", lower)
+    smart = bool(re.search(r"\b(book|tatkal plan|smart tatkal)\b", lower) or
+                 (context.get("smart") and not new_search))
+    if smart:
+        intent["smart"] = True
+        budget = re.search(
+            r"(?:(?P<exclusive>\b(?:under|less than|below)\b)|₹|\brs\.?|\binr\b|"
+            r"\bbudget(?: of)?|\bup to|\bat most)\s*(?:₹|rs\.?|inr)?\s*"
+            r"(?P<amount>[1-9][0-9]{0,2}(?:,[0-9]{2,3})+|[1-9][0-9]{0,5})\b", lower
+        )
+        if budget:
+            intent["max_total"] = int(budget["amount"].replace(",", "")) - bool(budget["exclusive"])
+        elif context.get("max_total"):
+            intent["max_total"] = context["max_total"]
+        classes = {"sleeper": "SL", "sl": "SL", "3ac": "3AC", "ac 3 tier": "3AC", "cc": "CC", "chair car": "CC"}
+        preferred = [classes[match] for match in re.findall(r"\b(sleeper|sl|3ac|ac 3 tier|cc|chair car)\b", lower)]
+        if preferred or context.get("classes"):
+            intent["classes"] = list(dict.fromkeys(preferred or context["classes"]))
+    action = "smart_booking" if smart else "search"
+    route = re.search(r"(?:\bfrom\s+|^)([a-z][a-z ]{1,35}?)\s+(?:to|→)\s+([a-z][a-z ]{1,35}?)(?=\s+(?:tomorrow|tmrw|today|on|for|with|and)\b|[,;.!?0-9]|$)", lower)
     if route:
         for field, value in zip(("origin", "destination"), route.groups()):
             code = station(value)
             if not code:
                 intent.pop(field, None)
-                return intent | {"action": "search"}, f'Which station did you mean by “{value.strip()}”? Try a city name or a station code.'
+                return intent | {"action": action}, f'Which station did you mean by “{value.strip()}”? Try a city name or a station code.'
             intent[field] = code
     elif re.search(r"\bfrom\b|\bto\b", lower):
         for field, marker in (("origin", "from"), ("destination", "to")):
-            fragment = re.search(rf"\b{marker}\s+([a-z ]+?)(?=\s+(?:today|tmrw|tomorrow|with|for|on|and)\b|[,.!?0-9]|$)", lower)
+            fragment = re.search(rf"\b{marker}\s+([a-z ]+?)(?=\s+(?:today|tmrw|tomorrow|with|for|on|and)\b|[,;.!?0-9]|$)", lower)
             if fragment:
                 code = station(fragment[1])
                 if code:
                     intent[field] = code
                 elif marker == "from" or not intent.get(field):
                     intent.pop(field, None)
-                    return intent | {"action": "search"}, f'Which station did you mean by “{fragment[1].strip()}”?'
+                    return intent | {"action": action}, f'Which station did you mean by “{fragment[1].strip()}”?'
     elif code := station(lower):
         missing = "destination" if intent.get("origin") else "origin"
         if not intent.get(missing):
@@ -125,7 +147,7 @@ def parse(text, context):
     berth = re.search(r"\b(side lower|lower|middle|upper|window|aisle)\b", lower)
     if berth:
         intent["preference"] = berth[1].capitalize()
-    return intent | {"action": "search"}, None
+    return intent | {"action": action}, None
 
 
 def model_intent(text, context):
@@ -157,12 +179,12 @@ def planner(state):
     intent, issue = parse(state["text"], state.get("context", {}))
     source = "rules"
     usage = {}
-    if not issue and intent["action"] == "search" and not (intent.get("origin") and intent.get("destination")):
+    if not issue and intent["action"] in ("search", "smart_booking") and not (intent.get("origin") and intent.get("destination")):
         if os.getenv("GEMINI_API_KEY") and len(state["text"].split()) > 2:
             try:
                 inferred, usage = model_intent(state["text"], {k: v for k, v in intent.items() if k != "pnr"})
                 intent |= {k: v for k, v in inferred.items()
-                           if k not in ("action", "pnr") and not intent.get(k)}
+                           if k in ("origin", "destination", "day", "passengers", "preference") and not intent.get(k)}
                 source = "gemini"
             except Exception:
                 source = "rules_fallback"
@@ -202,6 +224,14 @@ def build_assistant(engine, validate_day):
         count = intent.get("passengers", 1)
         if not 1 <= count <= 4:
             return {"result": result | {"message": "This simulator supports 1–4 passengers per booking. How many seats would you like?"}}
+        if action == "smart_booking":
+            draft = {key: intent[key] for key in ("origin", "destination", "preference", "classes", "max_total")
+                     if key in intent}
+            draft |= {"day": day, "passengers": count}
+            return {"result": result | {
+                "message": "I drafted a Tatkal plan. Review the total budget, allowed classes, and fallbacks before running it.",
+                "plan": draft,
+            }}
         options = engine.search(day, intent["origin"], intent["destination"], count, intent.get("preference"))
         options.sort(key=lambda train: (
             not any(coach["bookable"] and coach["preference_met"] for coach in train["classes"]),

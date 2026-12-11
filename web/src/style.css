@@ -250,3 +250,30 @@ dialog p { font-size: 14px; line-height: 1.5; margin-bottom: 10px; color: var(--
 .seat { display: grid; place-items: center; min-height: 23px; border-radius: 4px; background: #d9e9cf; color: #31563b; font-size: 11px; }
 .seat-held { background: #f1deb0; color: #684c19; }
 .seat-confirmed { background: #d9ded7; color: #46534a; }
+
+.smart-grid { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.smart-card h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; font-size: 20px; }
+.smart-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0; border: 0; margin: 0; }
+.smart-fields label, .smart-fields strong { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+.smart-fields select, .smart-fields input:not([type="checkbox"]) { min-width: 0; width: 100%; color: var(--ink); background: #f7f8ef; border: 1px solid var(--line); border-radius: 7px; padding: 8px; }
+.smart-span { grid-column: 1 / -1; }
+.smart-fields .smart-check { display: flex; align-items: start; gap: 7px; font-weight: 500; }
+.smart-check input { margin: 2px 0 0; accent-color: var(--green); width: 16px; height: 16px; flex: none; }
+.class-buttons, .smart-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 7px; }
+.class-buttons .secondary { min-height: 33px; font-size: 12px; padding: 6px 9px; }
+.class-buttons .secondary[aria-pressed="true"] { color: var(--paper); background: var(--green); }
+.smart-side { display: grid; gap: 12px; }
+.plan-summary { display: grid; gap: 7px; margin: 0 0 12px; font-size: 13px; }
+.plan-summary > div { display: grid; grid-template-columns: 108px 1fr; gap: 6px; }
+.plan-summary dt { color: var(--muted); }
+.plan-summary dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.smart-windows { display: flex; align-items: start; gap: 8px; color: var(--muted); padding: 0 4px; font-size: 13px; line-height: 1.5; }
+.smart-windows svg { flex: none; }
+.smart-options { padding: 0; margin: 10px 0; list-style: none; }
+.smart-options li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.smart-options li > div { display: grid; }
+.smart-options strong { color: var(--ink); }
+.smart-feedback { margin-top: 14px; font-size: 14px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+@media (max-width: 845px) { .header-inner { gap: 10px; } .navigation { padding-inline: 9px; } }
+@media (max-width: 730px) { .smart-grid { grid-template-columns: 1fr; } nav { flex-wrap: wrap; } }
+@media (max-width: 440px) { .navigation svg { display: none; } .navigation { padding-inline: 6px; } }

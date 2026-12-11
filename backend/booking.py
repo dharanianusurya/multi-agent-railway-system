@@ -218,17 +218,26 @@ class BookingEngine:
                 ):
                     raise BookingError("The preferred berths are unavailable. Review the proposed alternatives first.")
                 status, expires = "HELD", now + HOLD_SECONDS
-            booking_id = db.execute(
-                """INSERT INTO bookings(pnr,owner,train,day,coach,passengers,preference,fare,status,expires,created,replaces)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                ("BW" + uuid4().hex[:12].upper(), owner, *service, passengers, preference,
-                 passengers * TRAINS[train][-1][coach][1], status, expires, now, original["id"] if original else None),
-            ).lastrowid
-            if not waitlist:
-                self.assign(db, service, available[:passengers], booking_id)
-            self.event(db, booking_id, status, now)
+            booking_id = self.create_booking(
+                db, owner, service, passengers, preference, status, expires, now, available,
+                original["id"] if original else None,
+            )
             db.execute("INSERT INTO requests VALUES (?,?,?,?)", (owner, key, fingerprint, booking_id))
             return self.view(db, booking_id)
+
+    def create_booking(self, db, owner, service, passengers, preference, status, expires, now,
+                       available, replaces=None):
+        train, _, coach = service
+        booking_id = db.execute(
+            """INSERT INTO bookings(pnr,owner,train,day,coach,passengers,preference,fare,status,expires,created,replaces)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("BW" + uuid4().hex[:12].upper(), owner, *service, passengers, preference,
+             passengers * TRAINS[train][-1][coach][1], status, expires, now, replaces),
+        ).lastrowid
+        if status != "WAITLISTED":
+            self.assign(db, service, available[:passengers], booking_id)
+        self.event(db, booking_id, status, now)
+        return booking_id
 
     def confirm(self, owner, pnr):
         self.recover()
