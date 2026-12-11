@@ -45,7 +45,7 @@ function Summary({ plan, stations, money, dateLabel }) {
   </dl>
 }
 
-export function SmartPage({ session, initial, now, request, booked, money, dateLabel }) {
+export function SmartPlan({ session, initial, now, request, booked, money, dateLabel }) {
   const [draft, setDraft] = useState({
     origin: 'VSKP', destination: 'HYB', day: session.day, passengers: 1, max_total: '',
     classes: ['SL', '3AC', 'CC'], preference: '', allow_alternate_berths: false, allow_waitlist: false,
@@ -124,10 +124,7 @@ export function SmartPage({ session, initial, now, request, booked, money, dateL
     finally { inFlight.current = false; setBusy('') }
   }
 
-  return <main className="wrap subpage">
-    <div className="section-label">TATKAL PREP</div>
-    <h1>Smart Tatkal</h1>
-    <p className="subpage-copy">Set your limits and let the assistant choose an eligible ticket when the simulated Tatkal window opens.</p>
+  return <section className="smart-plan" aria-label="Tatkal booking plan">
     <div className="smart-grid">
       <section className="ticket-card smart-card">
         <h2><Sparkles size={20} /> Plan your booking</h2>
@@ -216,5 +213,5 @@ export function SmartPage({ session, initial, now, request, booked, money, dateL
     </div>
     {error && <p className="smart-feedback error" role="alert">{error}</p>}
     {note && <p className="smart-feedback" role="status">{note}</p>}
-  </main>
+  </section>
 }

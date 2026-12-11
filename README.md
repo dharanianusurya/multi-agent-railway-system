@@ -28,7 +28,7 @@ For frontend development, run Uvicorn on local port 8000, then run `npm --prefix
 
 ### Smart Tatkal and saved plans
 
-- Open **Smart Tatkal**, or ask the assistant “Book two lower berths from Vizag to Hyderabad tomorrow; Sleeper or 3AC up to ₹2,500.” Chat drafts a plan for you to review.
+- Open **Ask assistant → Smart Tatkal**, or ask “Book two lower berths from Vizag to Hyderabad tomorrow; Sleeper or 3AC up to ₹2,500.” The assistant drafts a plan to review in the same panel.
 - Set the total budget for the whole group, allowed classes, berth flexibility, and the booking action. **Hold for 2 minutes** leaves checkout to you. **Confirm with simulated payment** creates a confirmed ticket immediately when seats fit.
 - The engine ranks in-budget options with matching berths first, then by your class priority and fare. It checks live inventory again when you run the plan. Waitlist fallback requires explicit consent and can assign an alternate berth on promotion.
 - **Save plan** keeps the plan in this browser. Use **Run saved plan** when ready. Repeating the same saved run retrieves its existing ticket. Simulated windows open one day before travel at 10:00 IST for AC and 11:00 IST for Sleeper. Smart Tatkal uses these times and runs on click.
